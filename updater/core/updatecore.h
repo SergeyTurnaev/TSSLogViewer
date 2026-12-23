@@ -55,5 +55,8 @@ void rejectReparsePoints(const fs::path& path);
 bool matches(const fs::path& path, const File& file);
 fs::path executablePath();
 std::wstring quote(const std::wstring& value);
+struct Child { DWORD id; HANDLE process; };
+Child start(const fs::path& exe, const std::wstring& arguments, const fs::path& directory, bool inherit = false);
+void startWatcher(const fs::path& watcher, const fs::path& root, const std::wstring& token, const std::wstring& app);
 std::string installedRuntime();
 }

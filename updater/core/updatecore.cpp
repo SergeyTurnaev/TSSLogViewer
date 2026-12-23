@@ -231,6 +231,18 @@ std::wstring quote(const std::wstring& value) {
     out.append(slashes * 2, L'\\');
     return out + L'"';
 }
+Child start(const fs::path& exe, const std::wstring& arguments, const fs::path& directory, bool inherit) {
+    std::wstring command = quote(exe.wstring()) + L" " + arguments;
+    STARTUPINFOW info{}; info.cb = sizeof(info); PROCESS_INFORMATION process{};
+    require(CreateProcessW(exe.c_str(), command.data(), nullptr, nullptr, inherit, CREATE_NO_WINDOW, nullptr, directory.c_str(), &info, &process), "Cannot start update process");
+    CloseHandle(process.hThread); return {process.dwProcessId, process.hProcess};
+}
+void startWatcher(const fs::path& watcher, const fs::path& root, const std::wstring& token, const std::wstring& app) {
+    // Ярлык передаёт приложению открытый TSSUpdate.lock. Если его унаследует
+    // наблюдатель, рабочий процесс будет ждать до самого тайм-аута.
+    const auto args = L"--watch " + quote(root.wstring()) + L" " + quote(token) + L" " + quote(app);
+    Handle process(start(watcher, args, watcher.parent_path(), false).process);
+}
 std::string installedRuntime() {
     wchar_t version[128]{}; DWORD size = sizeof(version), installed = 0, valueSize = sizeof(installed);
     const wchar_t* key = L"SOFTWARE\\Microsoft\\VisualStudio\\14.0\\VC\\Runtimes\\x64";

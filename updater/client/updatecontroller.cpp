@@ -12,9 +12,9 @@
 #include <QFutureWatcher>
 #include <QMessageBox>
 #include <QNetworkReply>
-#include <QProcess>
 #include <QTimer>
 #include <QUuid>
+#include <QWinEventNotifier>
 #include <QtConcurrent/QtConcurrentRun>
 #include <shellapi.h>
 
@@ -235,11 +235,30 @@ void UpdateController::install() {
         QFile probe(m_root + "/.write-probe-" + token);
         if (!probe.open(QIODevice::WriteOnly | QIODevice::NewOnly)) info.lpVerb = L"runas";
         else { probe.close(); probe.remove(); }
-        if (!ShellExecuteExW(&info)) { fail(tr("Update installation was cancelled or could not be started.")); return; }
-        if (info.hProcess) CloseHandle(info.hProcess);
-        const QString app = QFileInfo(QCoreApplication::applicationFilePath()).fileName();
-        if (!QProcess::startDetached(watcher, {"--watch", m_root, token, app}, m_cache)) throw std::runtime_error("Cannot start restart watcher");
-        m_dialog->hide(); m_window->close();
-        if (!m_window->isVisible()) QCoreApplication::quit();
+        m_busy = true;
+        m_ui->install->setEnabled(false); m_ui->check->setEnabled(false);
+        if (!ShellExecuteExW(&info) || !info.hProcess) {
+            QFile::remove(watcher);
+            fail(tr("Update installation was cancelled or could not be started.")); return;
+        }
+        // --apply завершается после записи PID рабочего процесса. При отказе
+        // запуска (например, занят установщик) наблюдателю нечего ждать.
+        auto launcher = std::make_shared<Handle>(info.hProcess);
+        auto done = new QWinEventNotifier(launcher->value, this);
+        connect(done, &QWinEventNotifier::activated, this, [this, done, launcher, watcher, token] {
+            done->setEnabled(false);
+            done->deleteLater();
+            // Дескриптор повышенного процесса может разрешать только ожидание.
+            if (!QFileInfo::exists(m_root + "/.tss-update/pid-" + token + ".txt")) {
+                QFile::remove(watcher);
+                fail(tr("Update installation was cancelled or could not be started.")); return;
+            }
+            try {
+                const auto app = QFileInfo(QCoreApplication::applicationFilePath()).fileName();
+                startWatcher(path(watcher), path(m_root), token.toStdWString(), app.toStdWString());
+                m_dialog->hide(); m_window->close();
+                if (!m_window->isVisible()) QCoreApplication::quit();
+            } catch (const std::exception& error) { fail(text(error.what())); }
+        });
     } catch (const std::exception& error) { fail(text(error.what())); }
 }

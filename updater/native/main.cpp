@@ -14,7 +14,6 @@ using namespace tss::update;
 namespace {
 constexpr wchar_t StateDir[] = L".tss-update";
 constexpr wchar_t RuntimePath[] = L"Prerequisites/vc_redist.x64.exe";
-struct Child { DWORD id; HANDLE process; };
 void require(bool value, const char* message) { if (!value) throw std::runtime_error(message); }
 bool isApp(const std::wstring& name) { return name == L"TSSLimiterX.exe" || name == L"TSSLogViewer.exe"; }
 std::wstring wide(const std::string& value) { return std::wstring(value.begin(), value.end()); }
@@ -44,12 +43,6 @@ void safeElevatedRoot(const fs::path& root) {
     }
     LocalFree(descriptor);
     require(safe, "Installation directory is writable by unprivileged users");
-}
-Child start(const fs::path& exe, const std::wstring& arguments, const fs::path& directory, bool inherit = false) {
-    std::wstring command = quote(exe.wstring()) + L" " + arguments;
-    STARTUPINFOW info{}; info.cb = sizeof(info); PROCESS_INFORMATION process{};
-    require(CreateProcessW(exe.c_str(), command.data(), nullptr, nullptr, inherit, CREATE_NO_WINDOW, nullptr, directory.c_str(), &info, &process), "Cannot start update process");
-    CloseHandle(process.hThread); return {process.dwProcessId, process.hProcess};
 }
 void waitChild(Child child) { Handle process(child.process); require(WaitForSingleObject(process.value, 300000) == WAIT_OBJECT_0, "Child process timeout"); DWORD code = 0; GetExitCodeProcess(process.value, &code); require(code == 0, "Recovery failed"); }
 std::wstring newToken() {
@@ -282,7 +275,9 @@ void watch(const fs::path& root, const std::wstring& token, const std::wstring& 
         if (fs::exists(pidPath)) {
             const auto pid = static_cast<DWORD>(std::stoul(readFile(pidPath, 32)));
             Handle process(OpenProcess(SYNCHRONIZE, FALSE, pid));
-            if (!process.valid() || WaitForSingleObject(process.value, 0) == WAIT_OBJECT_0) {
+            // У обычного пользователя может не быть доступа к повышенному процессу.
+            // В таком случае ждём файл результата, иначе перезапуск сорвёт установку.
+            if (process.valid() ? WaitForSingleObject(process.value, 0) == WAIT_OBJECT_0 : GetLastError() == ERROR_INVALID_PARAMETER) {
                 if (fs::exists(state / L"journal")) runRecovery(root);
                 launch(root, app, L"--tss-update-result " + token); return;
             }
