@@ -133,7 +133,7 @@ jobs:
         if: runner.os == 'macOS'
         run: >
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DTSS_UPDATE_BUILD=$TSS_UPDATE_BUILD -DTSS_UPDATE_CHANNEL=$TSS_UPDATE_CHANNEL
-          -DCMAKE_OSX_DEPLOYMENT_TARGET=12.0
+          -DCMAKE_OSX_DEPLOYMENT_TARGET=13.0
           "-DCMAKE_OSX_ARCHITECTURES=${{ matrix.cmake_arch }}"
 
       - name: Build

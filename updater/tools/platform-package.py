@@ -134,7 +134,7 @@ def macos(args, output):
         ET.SubElement(item, "title").text = f"{args.app} {args.version}"
         ET.SubElement(item, f"{{{SPARKLE_NS}}}version").text = bundle_version
         ET.SubElement(item, f"{{{SPARKLE_NS}}}shortVersionString").text = args.version
-        ET.SubElement(item, f"{{{SPARKLE_NS}}}minimumSystemVersion").text = "12.0"
+        ET.SubElement(item, f"{{{SPARKLE_NS}}}minimumSystemVersion").text = "13.0"
         ET.SubElement(item, "enclosure", {
             "url": f"https://{host}/updates/macos/{args.channel}/{relative}",
             "length": str(target.stat().st_size), "type": "application/octet-stream",
